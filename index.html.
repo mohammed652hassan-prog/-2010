@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>محاكي طبلون هايلوكس 2010 - 2TR-FE</title>
+    <style>
+        * { box-sizing: border-box; user-select: none; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        body {
+            background-color: #0d0f12;
+            color: #fff;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 10px;
+        }
+        .dashboard {
+            background: radial-gradient(circle at center, #1c222b 0%, #090b0e 100%);
+            border: 4px solid #333;
+            border-radius: 40px;
+            padding: 25px;
+            width: 100%;
+            max-width: 850px;
+            box-shadow: 0 0 40px rgba(0, 255, 136, 0.15);
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-around;
+            align-items: center;
+            gap: 20px;
+        }
+        .gauge-container {
+            position: relative;
+            width: 280px;
+            height: 280px;
+            border-radius: 50%;
+            background: #111418;
+            border: 6px solid #2a3038;
+            box-shadow: inset 0 0 25px #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        canvas { width: 100%; height: 100%; }
+        .center-display {
+            background: #0a140f;
+            border: 2px solid #1f3b2c;
+            border-radius: 12px;
+            padding: 15px;
+            width: 150px;
+            text-align: center;
+            box-shadow: inset 0 0 10px #000;
+        }
+        .gear-box {
+            font-size: 48px;
+            font-weight: bold;
+            color: #00ff88;
+            text-shadow: 0 0 10px #00ff88;
+            margin: 5px 0;
+        }
+        .boost-meter { font-size: 14px; color: #ffaa00; margin-top: 8px; }
+        .controls-panel {
+            background: #161a20;
+            border: 1px solid #2c323b;
+            border-radius: 15px;
+            padding: 15px;
+            width: 100%;
+            max-width: 850px;
+            margin-top: 15px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 15px;
+        }
+        .control-group { background: #1e232b; padding: 12px; border-radius: 10px; }
+        label { display: block; margin-bottom: 8px; font-size: 14px; color: #ccc; }
+        input[type="range"] { width: 100%; accent-color: #00ff88; }
+        .btn-group { display: flex; gap: 5px; flex-wrap: wrap; }
+        button {
+            background: #2b323d; color: #fff; border: 1px solid #444;
+            padding: 8px 12px; border-radius: 6px; cursor: pointer; font-weight: bold; flex: 1;
+            transition: 0.1s;
+        }
+        button.active { background: #00ff88; color: #000; border-color: #00ff88; }
+        button:active { transform: scale(0.96); }
+        .pedals { display: flex; gap: 15px; width: 100%; max-width: 850px; margin-top: 15px; }
+        .pedal-btn { padding: 20px; font-size: 18px; border-radius: 12px; }
+        .gas-btn { background: #194d33; border-color: #00ff88; }
+        .gas-btn:active, .gas-btn.pressed { background: #00ff88; color: #000; }
+        .brake-btn { background: #4d1919; border-color: #ff4444; }
+        .brake-btn:active, .brake-btn.pressed { background: #ff4444; color: #fff; }
+        .start-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+            display: flex; align-items: center; justify-content: center; z-index: 100;
+        }
+        .start-btn {
+            font-size: 24px; padding: 20px 40px; background: #00ff88; color: #000;
+            border: none; border-radius: 15px; cursor: pointer; font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<div class="start-overlay" id="startOverlay">
+    <button class="start-btn" onclick="initEngine()">تشغيل محرك هايلوكس 2010 (2TR-FE)</button>
+</div>
+
+<div class="dashboard">
+    <div class="gauge-container"><canvas id="rpmCanvas" width="280" height="280"></canvas></div>
+    <div class="center-display">
+        <div style="font-size: 12px; color: #888;">HILUX 2010</div>
+        <div class="gear-box" id="gearDisplay">N</div>
+        <div style="font-size: 12px; color: #aaa;">RPM: <span id="rpmText">800</span></div>
+        <div style="font-size: 12px; color: #aaa;">KM/H: <span id="speedText">0</span></div>
+        <div class="boost-meter" id="boostDisplay">طبيعي (NA)</div>
+    </div>
+    <div class="gauge-container"><canvas id="speedCanvas" width="280" height="280"></canvas></div>
+</div>
+
+<div class="controls-panel">
+    <div class="control-group">
+        <label>حد التفتفة: <span id="limiterVal" style="color:#00ff88; font-weight:bold;">5000</span> RPM</label>
+        <input type="range" id="limiterSlider" min="3000" max="7000" step="100" value="5000">
+        <div class="btn-group" style="margin-top:8px;">
+            <button onclick="setLimiter(5000)">5000</button>
+            <button onclick="setLimiter(5500)">5500</button>
+            <button onclick="setLimiter(6500)">6500</button>
+        </div>
+    </div>
+    <div class="control-group">
+        <label>تعديل المحرك:</label>
+        <div class="btn-group">
+            <button id="mod-na" class="active" onclick="setMod('na')">وكالة</button>
+            <button id="mod-turbo" onclick="setMod('turbo')">تيربو</button>
+            <button id="mod-super" onclick="setMod('super')">سوبر تشارج</button>
+        </div>
+    </div>
+    <div class="control-group">
+        <label>ناقل الحركة (جير عادي):</label>
+        <div class="btn-group">
+            <button onclick="shiftDown()">تنزيل (-)</button>
+            <button onclick="shiftUp()">رفع (+)</button>
+        </div>
+        <div style="font-size:11px; color:#888; margin-top:6px;">كيبورد: W بنزين | S فرامل</div>
+    </div>
+</div>
+
+<div class="pedals">
+    <button class="pedal-btn brake-btn" id="brakeBtn">فرامل (S)</button>
+    <button class="pedal-btn gas-btn" id="gasBtn">دعسة (W)</button>
+</div>
+
+<script>
+    let rpm = 800, idleRpm = 800, maxRpm = 7000, limiterRpm = 5000;
+    let speed = 0, gear = 0;
+    const gearRatios = [0, 3.8, 2.2, 1.5, 1.15, 0.92];
+    let modType = 'na', boost = 0, isGas = false, isBrake = false;
+    let limiterCut = false, lastCutTime = 0;
+    let audioCtx, engineOsc1, engineOsc2, subOsc, turboOsc, engineGain, turboGain, filterNode, isRunning = false;
+
+    function initEngine() {
+        document.getElementById('startOverlay').style.display = 'none';
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        engineOsc1 = audioCtx.createOscillator();
+        engineOsc2 = audioCtx.createOscillator();
+        subOsc = audioCtx.createOscillator();
+        turboOsc = audioCtx.createOscillator();
+        engineOsc1.type = 'sawtooth'; engineOsc2.type = 'triangle'; subOsc.type = 'sine'; turboOsc.type = 'sine';
+        filterNode = audioCtx.createBiquadFilter(); filterNode.type = 'lowpass'; filterNode.frequency.value = 350;
+        engineGain = audioCtx.createGain(); engineGain.gain.value = 0.25;
+        turboGain = audioCtx.createGain(); turboGain.gain.value = 0;
+        engineOsc1.connect(filterNode); engineOsc2.connect(filterNode); subOsc.connect(filterNode);
+        filterNode.connect(engineGain); engineGain.connect(audioCtx.destination);
+        turboOsc.connect(turboGain); turboGain.connect(audioCtx.destination);
+        engineOsc1.start(); engineOsc2.start(); subOsc.start(); turboOsc.start();
+        isRunning = true;
+        requestAnimationFrame(updateLoop);
+    }
+
+    document.getElementById('limiterSlider').addEventListener('input', (e) => {
+        limiterRpm = parseInt(e.target.value);
+        document.getElementById('limiterVal').innerText = limiterRpm;
+    });
+
+    function setLimiter(val) { limiterRpm = val; document.getElementById('limiterSlider').value = val; document.getElementById('limiterVal').innerText = val; }
+    function setMod(type) {
+        modType = type;
+        document.querySelectorAll('#mod-na, #mod-turbo, #mod-super').forEach(b => b.classList.remove('active'));
+        document.getElementById('mod-' + type).classList.add('active');
+        boost = 0;
+    }
+
+    function shiftUp() { if (gear < 5) { gear++; if (gear > 1) rpm = Math.max(idleRpm, rpm * 0.62); playBlowOff(); } }
+    function shiftDown() { if (gear > 0) { gear--; if (gear > 0) rpm = Math.min(maxRpm, rpm * 1.45); } }
+
+    function playBlowOff() {
+        if (!isRunning || modType !== 'turbo' || boost < 0.3) return;
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = 'triangle'; osc.frequency.setValueAtTime(2800, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(900, audioCtx.currentTime + 0.25);
+        gain.gain.setValueAtTime(0.15, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+        osc.connect(gain); gain.connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime + 0.25);
+    }
+
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') { isGas = true; document.getElementById('gasBtn').classList.add('pressed'); }
+        if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') { isBrake = true; document.getElementById('brakeBtn').classList.add('pressed'); }
+        if (e.key === 'a' || e.key === 'A') shiftUp();
+        if (e.key === 'z' || e.key === 'Z') shiftDown();
+    });
+    window.addEventListener('keyup', (e) => {
+        if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') { if (isGas) playBlowOff(); isGas = false; document.getElementById('gasBtn').classList.remove('pressed'); }
+        if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') { isBrake = false; document.getElementById('brakeBtn').classList.remove('pressed'); }
+    });
+
+    const gasBtn = document.getElementById('gasBtn'), brakeBtn = document.getElementById('brakeBtn');
+    gasBtn.addEventListener('mousedown', () => isGas = true); gasBtn.addEventListener('mouseup', () => { playBlowOff(); isGas = false; });
+    gasBtn.addEventListener('touchstart', (e) => { e.preventDefault(); isGas = true; }); gasBtn.addEventListener('touchend', () => { playBlowOff(); isGas = false; });
+    brakeBtn.addEventListener('mousedown', () => isBrake = true); brakeBtn.addEventListener('mouseup', () => isBrake = false);
+    brakeBtn.addEventListener('touchstart', (e) => { e.preventDefault(); isBrake = true; }); brakeBtn.addEventListener('touchend', () => { isBrake = false; });
+
+    function updateLoop(timestamp) {
+        let powerMult = modType === 'na' ? 1.0 : (modType === 'turbo' ? 1.55 : 1.45);
+        if (isGas && rpm > 2000 && !limiterCut) {
+            let maxBoost = modType === 'turbo' ? 1.4 : (modType === 'super' ? 1.1 : 0);
+            boost += (maxBoost - boost) * (modType === 'super' ? 0.15 : 0.04);
+        } else { boost *= 0.9; }
+
+        if (gear === 0) {
+            if (isGas && !limiterCut) rpm += 140 * powerMult; else rpm -= 110;
+            speed *= 0.985;
+        } else {
+            let ratio = gearRatios[gear];
+            if (isGas && !limiterCut) { speed += ((28 * powerMult * (1 + boost * 0.4)) / ratio) * 0.08; } else { speed *= 0.992; }
+            if (isBrake) speed -= 1.2;
+            speed = Math.max(0, Math.min(235, speed));
+            let targetRpm = (speed * ratio * 34) + idleRpm;
+            if (isGas && speed < 15) targetRpm += 800;
+            rpm += (targetRpm - rpm) * 0.25;
+        }
+
+        if (rpm >= limiterRpm) {
+            rpm = limiterRpm;
+            if (timestamp - lastCutTime > 55) { limiterCut = !limiterCut; lastCutTime = timestamp; if (limiterCut) rpm -= 180; }
+        } else { limiterCut = false; }
+        rpm = Math.max(idleRpm, Math.min(maxRpm, rpm));
+
+        updateAudio();
+        document.getElementById('gearDisplay').innerText = gear === 0 ? 'N' : gear;
+        document.getElementById('rpmText').innerText = Math.round(rpm);
+        document.getElementById('speedText').innerText = Math.round(speed);
+        document.getElementById('boostDisplay').innerText = modType === 'na' ? 'طبيعي (NA)' : modType === 'turbo' ? `تيربو: ${boost.toFixed(2)} BAR` : `سوبر: ${boost.toFixed(2)} BAR`;
+
+        drawGauge('rpmCanvas', rpm, 0, 7000, 1000, 'RPM x1000', true);
+        drawGauge('speedCanvas', speed, 0, 220, 20, 'KM/H', false);
+        requestAnimationFrame(updateLoop);
+    }
+
+    function updateAudio() {
+        if (!isRunning) return;
+        let baseFreq = (rpm / 60) * 2;
+        engineOsc1.frequency.setTargetAtTime(baseFreq, audioCtx.currentTime, 0.02);
+        engineOsc2.frequency.setTargetAtTime(baseFreq * 1.5, audioCtx.currentTime, 0.02);
+        subOsc.frequency.setTargetAtTime(baseFreq * 0.5, audioCtx.currentTime, 0.02);
+
+        if (limiterCut) { engineGain.gain.setTargetAtTime(0.02, audioCtx.currentTime, 0.01); }
+        else {
+            let vol = isGas ? 0.35 : 0.18;
+            engineGain.gain.setTargetAtTime(vol, audioCtx.currentTime, 0.02);
+            filterNode.frequency.setTargetAtTime(250 + (rpm / 7000) * 900 + (isGas ? 300 : 0), audioCtx.currentTime, 0.03);
+        }
+
+        if (modType === 'super') {
+            turboOsc.frequency.setTargetAtTime(600 + (rpm * 0.65), audioCtx.currentTime, 0.02);
+            turboGain.gain.setTargetAtTime(isGas ? 0.08 : 0.02, audioCtx.currentTime, 0.03);
+        } else if (modType === 'turbo') {
+            turboOsc.frequency.setTargetAtTime(1200 + (boost * 2200), audioCtx.currentTime, 0.05);
+            turboGain.gain.setTargetAtTime(boost * 0.06, audioCtx.currentTime, 0.05);
+        } else { turboGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.02); }
+    }
+
+    function drawGauge(canvasId, value, min, max, step, label, isRpm) {
+        const canvas = document.getElementById(canvasId), ctx = canvas.getContext('2d');
+        const cx = canvas.width / 2, cy = canvas.height / 2, radius = 115;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const startAngle = 0.75 * Math.PI, endAngle = 2.25 * Math.PI, totalAngle = endAngle - startAngle;
+
+        for (let v = min; v <= max; v += step / 2) {
+            let ratio = (v - min) / (max - min), angle = startAngle + ratio * totalAngle;
+            let isMajor = v % step === 0, innerR = isMajor ? radius - 18 : radius - 10;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(angle) * innerR, cy + Math.sin(angle) * innerR);
+            ctx.lineTo(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+            ctx.strokeStyle = (isRpm && v >= 5500) ? '#ff3333' : '#00ff88';
+            ctx.lineWidth = isMajor ? 3 : 1.5; ctx.stroke();
+
+            if (isMajor) {
+                let textR = radius - 34;
+                ctx.fillStyle = (isRpm && v >= 5500) ? '#ff4444' : '#fff';
+                ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(isRpm ? v / 1000 : v, cx + Math.cos(angle) * textR, cy + Math.sin(angle) * textR);
+            }
+        }
+
+        ctx.fillStyle = '#888'; ctx.font = '12px sans-serif'; ctx.fillText(label, cx, cy + 55);
+        let valRatio = Math.min(1, Math.max(0, (value - min) / (max - min)));
+        let needleAngle = startAngle + valRatio * totalAngle;
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(needleAngle);
+        ctx.beginPath(); ctx.moveTo(-15, -3); ctx.lineTo(radius - 10, 0); ctx.lineTo(-15, 3);
+        ctx.fillStyle = '#ff3300'; ctx.shadowColor = '#ff3300'; ctx.shadowBlur = 10; ctx.fill(); ctx.restore();
+        ctx.beginPath(); ctx.arc(cx, cy, 14, 0, Math.PI * 2); ctx.fillStyle = '#222'; ctx.fill();
+        ctx.strokeStyle = '#555'; ctx.stroke();
+    }
+</script>
+</body>
+</html>
